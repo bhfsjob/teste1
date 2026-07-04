@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste IA Armazém</title>
+    <script src="https://jsdelivr.net"></script>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f4f4f9; margin: 0; padding: 10px; }
+        #container { position: relative; margin: 10px auto; width: 100%; max-width: 500px; height: 380px; }
+        video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+        #status { font-weight: bold; color: #ff9900; padding: 10px; }
+    </style>
+</head>
+<body>
+    <h3>Detecção de Objetos (Samsung M55)</h3>
+    <div id="status">Carregando IA... Aguarde.</div>
+    <div id="container">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="resultado"></canvas>
+    </div>
+    <script>
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('resultado');
+        const ctx = canvas.getContext('2d');
+        const statusDiv = document.getElementById('status');
+        let modelo = null;
+
+        async function iniciar() {
+            try {
+                modelo = await cocoSsd.load();
+                statusDiv.innerText = "Acessando câmera...";
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: { facingMode: 'environment' }
+                });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    statusDiv.innerText = "IA Pronta! Aponte para objetos.";
+                    statusDiv.style.color = "#00cc66";
+                    detectar();
+                };
+            } catch (e) {
+                statusDiv.innerText = "Erro. Verifique as permissões de câmera.";
+                console.error(e);
+            }
+        }
+        async function detectar() {
+            const predicoes = await modelo.detect(video);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            predicoes.forEach(p => {
+                ctx.strokeStyle = '#00ffcc'; ctx.lineWidth = 4; ctx.strokeRect(...p.bbox);
+                ctx.fillStyle = '#00ffcc';
+                const texto = `${p.class} (${Math.round(p.score * 100)}%)`;
+                ctx.font = '18px Arial';
+                ctx.fillRect(p.bbox[0], p.bbox[1] - 25, ctx.measureText(texto).width + 10, 25);
+                ctx.fillStyle = '#000000'; ctx.fillText(texto, p.bbox[0] + 5, p.bbox[1] - 7);
+            });
+            requestAnimationFrame(detectar);
+        }
+        window.addEventListener('load', iniciar);
+    </script>
+</body>
+</html>
