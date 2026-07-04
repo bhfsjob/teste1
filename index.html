@@ -29,12 +29,31 @@
 
         async function iniciar() {
             try {
+                statusDiv.innerText = "Carregando Inteligência Artificial...";
                 modelo = await cocoSsd.load();
-                statusDiv.innerText = "Acessando câmera...";
+                statusDiv.innerText = "Mapeando lentes do dispositivo...";
+
+                // Primeiro, pede uma permissão genérica para listar as câmeras
+                await navigator.mediaDevices.getUserMedia({ video: true });
+                const dispositivos = await navigator.mediaDevices.enumerateDevices();
+                
+                // Filtra apenas os dispositivos que são câmeras de vídeo
+                const camerasVideo = dispositivos.filter(device => device.kind === 'videoinput');
+                
+                if (camerasVideo.length === 0) {
+                    throw new Error("Nenhuma câmera encontrada no aparelho.");
+                }
+
+                // Pega a ÚLTIMA câmera da lista (no Samsung M55, costuma ser a principal traseira)
+                const cameraSelecionadaId = camerasVideo[camerasVideo.length - 1].deviceId;
+
+                statusDiv.innerText = "Conectando à câmera traseira...";
+                
                 const stream = await navigator.mediaDevices.getUserMedia({
                     audio: false,
-                    video: { facingMode: 'environment' }
+                    video: { deviceId: { exact: cameraSelecionadaId } }
                 });
+
                 video.srcObject = stream;
                 video.onloadedmetadata = () => {
                     canvas.width = video.videoWidth;
@@ -44,10 +63,28 @@
                     detectar();
                 };
             } catch (e) {
-                statusDiv.innerText = "Erro. Verifique as permissões de câmera.";
+                statusDiv.innerText = "Erro ao acessar a câmera. Tentando método padrão...";
                 console.error(e);
+                tentarMetodoPadrao();
             }
         }
+
+        async function tentarMetodoPadrao() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    statusDiv.innerText = "IA Pronta (Câmera Padrão)!";
+                    statusDiv.style.color = "#00cc66";
+                    detectar();
+                };
+            } catch(erro) {
+                statusDiv.innerText = "Permissão negada. Ative a câmera nas configurações do Chrome.";
+            }
+        }
+
         async function detectar() {
             const predicoes = await modelo.detect(video);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -56,8 +93,8 @@
                 ctx.fillStyle = '#00ffcc';
                 const texto = `${p.class} (${Math.round(p.score * 100)}%)`;
                 ctx.font = '18px Arial';
-                ctx.fillRect(p.bbox[0], p.bbox[1] - 25, ctx.measureText(texto).width + 10, 25);
-                ctx.fillStyle = '#000000'; ctx.fillText(texto, p.bbox[0] + 5, p.bbox[1] - 7);
+                ctx.fillRect(p.bbox, p.bbox - 25, ctx.measureText(texto).width + 10, 25);
+                ctx.fillStyle = '#000000'; ctx.fillText(texto, p.bbox + 5, p.bbox - 7);
             });
             requestAnimationFrame(detectar);
         }
